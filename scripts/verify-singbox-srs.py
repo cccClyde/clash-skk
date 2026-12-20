@@ -45,6 +45,12 @@ def canon(rule):
     return out
 
 
+def effective(rules):
+    """Drop no-op rules: upstream publishes placeholder rule-sets whose only rule
+    has empty lists, and compiling those yields an srs with zero rules."""
+    return [r for r in rules if canon(r)]
+
+
 def diff(src_rules, dec_rules):
     """Compare rule-sets by match semantics.
 
@@ -52,6 +58,7 @@ def diff(src_rules, dec_rules):
     `domain_suffix` already covers (e.g. Sukka's watermark host under skk.moe), so
     exact equality is too strict. Everything else must match exactly.
     """
+    src_rules, dec_rules = effective(src_rules), effective(dec_rules)
     if len(src_rules) != len(dec_rules):
         return "rule count %d != %d" % (len(src_rules), len(dec_rules))
     for i, (a, b) in enumerate(zip(src_rules, dec_rules)):
@@ -93,7 +100,8 @@ def main() -> int:
             out = Path(td) / "d.json"
             subprocess.run([SING_BOX, "rule-set", "decompile", "-o", str(out), str(srs)], check=True,
                            stdout=subprocess.DEVNULL)
-            reason = diff(json.loads(src.read_text())["rules"], json.loads(out.read_text())["rules"])
+            reason = diff(json.loads(src.read_text()).get("rules", []),
+                          json.loads(out.read_text()).get("rules", []))
         if reason:
             bad.append("%s: %s" % (srs, reason))
     print("checked %d rule-sets, %d mismatches" % (len(srcs), len(bad)))
